@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Word Search - Từ Vựng IELTS Band 7</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.4.0/dist/confetti.browser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+            box-sizing: border-box;
+            position: relative;
+            overflow: hidden;
+        }
+        .game-container {
+            background-color: #ffffff;
+            border-radius: 1.5rem;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+            padding: 2.5rem;
+            width: 100%;
+            max-width: 900px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            z-index: 10;
+        }
+        .game-title {
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: #2d3748;
+            margin-bottom: 1rem;
+        }
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(15, 1fr);
+            gap: 2px;
+            margin: 2rem 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+        }
+        .grid-cell {
+            width: 35px;
+            height: 35px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.2rem;
+            font-weight: 600;
+            background-color: #e2e8f0;
+            color: #4a5568;
+            cursor: pointer;
+            transition: background-color 0.2s ease, transform 0.1s ease;
+            border-radius: 4px;
+        }
+        .grid-cell:hover {
+            background-color: #cbd5e0;
+        }
+        .grid-cell.selected {
+            background-color: #63b3ed;
+            color: white;
+            transform: scale(1.05);
+        }
+        .grid-cell.found {
+            background-color: #48bb78;
+            color: white;
+            font-weight: 700;
+        }
+        .words-list-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            margin-top: 1rem;
+            justify-content: center;
+        }
+        .word-item {
+            padding: 0.5rem 1rem;
+            background-color: #f7fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 9999px;
+            font-weight: 600;
+            color: #4a5568;
+            transition: background-color 0.2s ease;
+        }
+        .word-item.found {
+            background-color: #48bb78;
+            color: white;
+            text-decoration: line-through;
+        }
+        .message-box {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            padding: 2rem;
+            background-color: white;
+            border-radius: 1.5rem;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+            z-index: 1000;
+            text-align: center;
+            animation: fade-in 0.3s ease;
+        }
+        @keyframes fade-in {
+            from { opacity: 0; transform: translate(-50%, -60%); }
+            to { opacity: 1; transform: translate(-50%, -50%); }
+        }
+        @media (max-width: 640px) {
+            .grid-cell {
+                width: 28px;
+                height: 28px;
+                font-size: 0.9rem;
+            }
+        }
+
+        /* Effects */
+        .snowflakes-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 5;
+            opacity: 0;
+            transition: opacity 1s ease-out;
+        }
+        .snowflake {
+            position: absolute;
+            color: white;
+            font-size: 10px;
+            animation: fall 5s linear infinite;
+        }
+        @keyframes fall {
+            to { transform: translateY(100vh); }
+        }
+        .effect-message {
+            position: fixed;
+            top: 20%;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 1rem 2rem;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            border-radius: 1rem;
+            font-size: 2rem;
+            font-weight: 700;
+            z-index: 1000;
+            animation: bounce-in 1s ease-in-out;
+        }
+        @keyframes bounce-in {
+            0% { transform: scale(0.5); opacity: 0; }
+            50% { transform: scale(1.2); opacity: 1; }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1 class="game-title">Word Search - Từ Vựng IELTS Band 7</h1>
+        <p class="text-lg text-gray-600">Tìm 15 từ vựng sau đây trên bảng!</p>
+        
+        <div id="grid-container" class="grid-container"></div>
+
+        <div id="words-list-container" class="words-list-container"></div>
+
+        <div class="button-container mt-8">
+            <button id="restart-button" class="button check-button">Chơi Lại</button>
+        </div>
+    </div>
+    
+    <div class="snowflakes-container"></div>
+
+    <script>
+        const words = ['BENEFICIAL', 'SIGNIFICANT', 'EFFICIENT', 'CRUCIAL', 'CONSEQUENCES', 'PHENOMENON', 'PROFOUND', 'COMPLEX', 'REVOLUTIONARY', 'TRANSITION', 'UNPRECEDENTED', 'ACADEMIC', 'POTENTIAL', 'GLOBAL', 'URBAN'];
+        const gridSize = 15;
+        const grid = Array(gridSize).fill(null).map(() => Array(gridSize).fill(''));
+        const foundWords = new Set();
+        let selectingCells = [];
+        let isSelecting = false;
+        
+        // Functions for effects
+        const snowflakesContainer = document.querySelector('.snowflakes-container');
+        function triggerRandomEffect() {
+            const effects = ['confetti', 'snowflakes', 'congratulation_message'];
+            const randomEffect = effects[Math.floor(Math.random() * effects.length)];
+
+            switch (randomEffect) {
+                case 'confetti':
+                    confetti({ particleCount: 150, spread: 120, origin: { y: 0.6 } });
+                    break;
+                case 'snowflakes':
+                    triggerSnowfall();
+                    break;
+                case 'congratulation_message':
+                    showRandomMessage();
+                    break;
+            }
+        }
+        function createSnowflakes() {
+            for (let i = 0; i < 50; i++) {
+                const snowflake = document.createElement('div');
+                snowflake.textContent = '❅';
+                snowflake.style.position = 'absolute';
+                snowflake.style.color = 'white';
+                snowflake.style.fontSize = Math.random() * 20 + 10 + 'px';
+                snowflake.style.left = Math.random() * window.innerWidth + 'px';
+                snowflake.style.animationName = 'fall';
+                snowflake.style.animationDuration = Math.random() * 5 + 5 + 's';
+                snowflake.style.animationTimingFunction = 'linear';
+                snowflake.style.animationDelay = Math.random() * 5 + 's';
+                snowflake.style.opacity = Math.random();
+                snowflakesContainer.appendChild(snowflake);
+            }
+        }
+        function triggerSnowfall() {
+            snowflakesContainer.style.opacity = 1;
+            snowflakesContainer.innerHTML = '';
+            createSnowflakes();
+            setTimeout(() => {
+                snowflakesContainer.style.opacity = 0;
+            }, 3000);
+        }
+        function showRandomMessage() {
+            const messages = ['Tuyệt vời!', 'Chính xác!', 'Rất tốt!', 'Xuất sắc!', 'Giỏi lắm!'];
+            const randomMessage = messages[Math.floor(Math.random() * messages.length)];
+            const messageEl = document.createElement('div');
+            messageEl.className = 'effect-message';
+            messageEl.textContent = randomMessage;
+            document.body.appendChild(messageEl);
+            setTimeout(() => {
+                messageEl.remove();
+            }, 2000);
+        }
+
+        // Word Search game logic
+        const directions = [
+            { row: 0, col: 1 },  // Ngang (Đông)
+            { row: 0, col: -1 }, // Ngang (Tây)
+            { row: 1, col: 0 },  // Dọc (Nam)
+            { row: -1, col: 0 }, // Dọc (Bắc)
+            { row: 1, col: 1 },  // Chéo (Đông Nam)
+            { row: -1, col: -1 },// Chéo (Tây Bắc)
+            { row: 1, col: -1 }, // Chéo (Tây Nam)
+            { row: -1, col: 1 }  // Chéo (Đông Bắc)
+        ];
+
+        function canPlaceWord(word, row, col, direction) {
+            for (let i = 0; i < word.length; i++) {
+                let newRow = row + i * direction.row;
+                let newCol = col + i * direction.col;
+                if (newRow < 0 || newRow >= gridSize || newCol < 0 || newCol >= gridSize || (grid[newRow][newCol] !== '' && grid[newRow][newCol] !== word[i])) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        function placeWord(word, row, col, direction) {
+            for (let i = 0; i < word.length; i++) {
+                grid[row + i * direction.row][col + i * direction.col] = word[i];
+            }
+        }
+
+        function createGrid() {
+            for (let r = 0; r < gridSize; r++) {
+                for (let c = 0; c < gridSize; c++) {
+                    grid[r][c] = '';
+                }
+            }
+
+            words.sort((a, b) => b.length - a.length).forEach(word => {
+                let placed = false;
+                let attempts = 0;
+                while (!placed && attempts < 100) {
+                    const row = Math.floor(Math.random() * gridSize);
+                    const col = Math.floor(Math.random() * gridSize);
+                    const direction = directions[Math.floor(Math.random() * directions.length)];
+                    if (canPlaceWord(word, row, col, direction)) {
+                        placeWord(word, row, col, direction);
+                        placed = true;
+                    }
+                    attempts++;
+                }
+            });
+
+            for (let r = 0; r < gridSize; r++) {
+                for (let c = 0; c < gridSize; c++) {
+                    if (grid[r][c] === '') {
+                        grid[r][c] = String.fromCharCode(65 + Math.floor(Math.random() * 26));
+                    }
+                }
+            }
+
+            const gridContainer = document.getElementById('grid-container');
+            gridContainer.innerHTML = '';
+            for (let r = 0; r < gridSize; r++) {
+                for (let c = 0; c < gridSize; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'grid-cell';
+                    cell.textContent = grid[r][c];
+                    cell.dataset.row = r;
+                    cell.dataset.col = c;
+                    gridContainer.appendChild(cell);
+                }
+            }
+        }
+
+        function displayWords() {
+            const wordsListContainer = document.getElementById('words-list-container');
+            wordsListContainer.innerHTML = '';
+            words.forEach(word => {
+                const wordItem = document.createElement('div');
+                wordItem.className = 'word-item';
+                wordItem.id = `word-${word}`;
+                wordItem.textContent = word;
+                wordsListContainer.appendChild(wordItem);
+            });
+        }
+        
+        function validateSelection() {
+            const selectedWord = selectingCells.map(cell => cell.textContent).join('');
+            const reversedWord = selectedWord.split('').reverse().join('');
+            
+            if (words.includes(selectedWord) && !foundWords.has(selectedWord)) {
+                return selectedWord;
+            }
+            if (words.includes(reversedWord) && !foundWords.has(reversedWord)) {
+                return reversedWord;
+            }
+            return null;
+        }
+
+        function handleWordFound(word) {
+            foundWords.add(word);
+            const wordElement = document.getElementById(`word-${word}`);
+            if (wordElement) {
+                wordElement.classList.add('found');
+            }
+            selectingCells.forEach(cell => cell.classList.add('found'));
+            
+            if (foundWords.size === words.length) {
+                showMessageBox('Chúc mừng bạn đã tìm được tất cả các từ!', 'success');
+            } else {
+                triggerRandomEffect();
+            }
+        }
+
+        function handleMouseDown(e) {
+            if (e.target.classList.contains('grid-cell') && !e.target.classList.contains('found')) {
+                isSelecting = true;
+                selectingCells = [];
+                selectingCells.push(e.target);
+                e.target.classList.add('selected');
+            }
+        }
+
+        function handleMouseUp(e) {
+            if (isSelecting) {
+                isSelecting = false;
+                const foundWord = validateSelection();
+                if (foundWord) {
+                    handleWordFound(foundWord);
+                } else {
+                     selectingCells.forEach(cell => cell.classList.remove('selected'));
+                     showMessageBox('Chưa đúng, hãy thử lại.', 'error');
+                }
+            }
+        }
+
+        function handleMouseMove(e) {
+            if (isSelecting && e.target.classList.contains('grid-cell') && !e.target.classList.contains('found')) {
+                const lastCell = selectingCells[selectingCells.length - 1];
+                if (e.target !== lastCell) {
+                    const startRow = parseInt(selectingCells[0].dataset.row);
+                    const startCol = parseInt(selectingCells[0].dataset.col);
+                    const newRow = parseInt(e.target.dataset.row);
+                    const newCol = parseInt(e.target.dataset.col);
+                    
+                    const rowDiff = newRow - startRow;
+                    const colDiff = newCol - startCol;
+                    const rowStep = Math.abs(rowDiff) > 0 ? rowDiff / Math.abs(rowDiff) : 0;
+                    const colStep = Math.abs(colDiff) > 0 ? colDiff / Math.abs(colDiff) : 0;
+
+                    let newCells = [];
+                    let isValidDirection = true;
+                    if (Math.abs(rowDiff) === Math.abs(colDiff) || rowDiff === 0 || colDiff === 0) {
+                        for (let i = 0; i <= Math.max(Math.abs(rowDiff), Math.abs(colDiff)); i++) {
+                            const r = startRow + i * rowStep;
+                            const c = startCol + i * colStep;
+                            const cell = document.querySelector(`[data-row="${r}"][data-col="${c}"]`);
+                            if (cell) {
+                                newCells.push(cell);
+                            }
+                        }
+                    } else {
+                        isValidDirection = false;
+                    }
+
+                    if (isValidDirection) {
+                        document.querySelectorAll('.grid-cell').forEach(cell => cell.classList.remove('selected'));
+                        newCells.forEach(cell => cell.classList.add('selected'));
+                        selectingCells = newCells;
+                    }
+                }
+            }
+        }
+
+        function showMessageBox(message, type = 'info') {
+            const messageBox = document.createElement('div');
+            messageBox.className = 'message-box';
+            
+            const messageText = document.createElement('p');
+            messageText.textContent = message;
+            messageText.className = 'text-xl font-bold mb-4';
+            messageBox.appendChild(messageText);
+
+            if (type === 'success') {
+                const restartButton = document.createElement('button');
+                restartButton.className = 'button restart-button';
+                restartButton.textContent = 'Chơi Lại';
+                restartButton.onclick = () => {
+                    document.body.removeChild(messageBox);
+                    resetGame();
+                };
+                messageBox.appendChild(restartButton);
+            } else {
+                setTimeout(() => {
+                    messageBox.remove();
+                }, 1500);
+            }
+
+            document.body.appendChild(messageBox);
+        }
+
+        function resetGame() {
+            foundWords.clear();
+            selectingCells.length = 0;
+            isSelecting = false;
+            createGrid();
+            displayWords();
+        }
+
+        window.onload = function() {
+            createGrid();
+            displayWords();
+
+            const gridContainer = document.getElementById('grid-container');
+            gridContainer.addEventListener('mousedown', handleMouseDown);
+            gridContainer.addEventListener('mouseup', handleMouseUp);
+            gridContainer.addEventListener('mousemove', handleMouseMove);
+            gridContainer.addEventListener('mouseleave', () => {
+                if (isSelecting) {
+                    isSelecting = false;
+                    selectingCells.forEach(cell => cell.classList.remove('selected'));
+                }
+            });
+
+            document.getElementById('restart-button').addEventListener('click', resetGame);
+        };
+    </script>
+</body>
+</html>
